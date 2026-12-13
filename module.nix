@@ -47,7 +47,7 @@ let
     extraConfig = ''
       proxy_http_version 1.1;
       proxy_set_header X-Forwarded-For $remote_addr;
-      proxy_set_header Host $http_host;
+      proxy_set_header Host $host;
     '';
   };
 
@@ -404,6 +404,8 @@ in
           SystemCallArchitectures = "native";
           SystemCallFilter = [
             "@system-service"
+            # V8 uses memory protection keys (pkey_alloc) for its JIT code.
+            "@pkey"
             "~@privileged"
           ];
           UMask = "0077";
