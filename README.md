@@ -183,6 +183,26 @@ Check the updates with:
 
 To run one now: `systemctl start nixos-upgrade`.
 
+### Hardening
+
+`hosts/meet/hardening.nix` (host) and the module (any host) add:
+
+- **SSH:** keys only, root only, no forwarding, 3 auth attempts. OpenSSH's built-in per-source penalties replace fail2ban.
+- **Accounts:** declarative users (`mutableUsers = false`), no sudo. Only root may use Nix.
+- **Network:** nftables firewall. Only the Jitsi, TURN and SSH ports are open; the unused videobridge TCP port 4443 is closed. The kernel ignores ICMP redirects and source routing.
+- **Kernel:** no kexec or hibernation, restricted kernel pointers, ptrace and BPF JIT. Rarely used protocols and file systems are blacklisted.
+- **Core dumps:** not stored, because they would contain the service secrets.
+- **Services:** Prosody runs with a read-only system, no capabilities beyond binding ports, and a syscall filter. The Keycloak adapter and coturn were already sandboxed.
+- **Web:**
+  - HSTS, `nosniff` and `Referrer-Policy: same-origin`.
+  - No `X-Frame-Options`, so other websites can embed Jitsi (iframe / External API).
+  - Jitsi makes no third-party requests (gravatar etc.).
+
+Deliberately not used:
+- the nixpkgs `hardened` profile, which breaks Java and V8;
+- fail2ban, because of the lockout risk with a locked root password;
+- locking kernel modules, because nftables loads them late.
+
 ## Options
 
 All options are under `services.abc-zug-jitsi`:

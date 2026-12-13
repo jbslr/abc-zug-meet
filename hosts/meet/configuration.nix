@@ -11,6 +11,7 @@
       ./jitsi.nix
       ./network.nix
       ./auto-upgrade.nix
+      ./hardening.nix
     ];
 
   # Use the GRUB 2 boot loader.
@@ -102,7 +103,6 @@
 
   # Enable the OpenSSH daemon.
   services.openssh.enable = true;
-  services.openssh.settings.PermitRootLogin = "prohibit-password";
   users.users.root.openssh.authorizedKeys.keys = [
     ''ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIO8KveEKuvf9Cx/hIW2/elReGQ0qmpmMOMs8DeyMRh/Z jb@evoli'' 
     ''ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINU7lTOd6Bb2RURp+7mfQIzTTOwHMJVKIn+sa0NITbBN js@desktop''

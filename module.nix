@@ -248,6 +248,9 @@ in
           # The mobile app does not work with this instance; do not advertise it.
           deeplinking.disabled = true;
 
+          # Privacy: no requests to third parties (gravatar, callstats, ...).
+          disableThirdPartyRequests = true;
+
           # "Log in" / "I am the host" send the user through Keycloak and back.
           tokenAuthUrl = "https://${host}/oidc/auth?path=%2F{room}&search=&hash=config.prejoinConfig.enabled%3Dfalse";
 
@@ -262,7 +265,35 @@ in
         };
       };
 
-      services.jitsi-videobridge.openFirewall = cfg.openFirewall;
+      # The upstream option also opens TCP 4443 (ICE over TCP), which current
+      # videobridges no longer listen on. Open only the media port.
+      services.jitsi-videobridge.openFirewall = false;
+      networking.firewall.allowedUDPPorts = mkIf cfg.openFirewall [ 10000 ];
+
+      # Prosody: the upstream unit leaves the file system writable and has no
+      # syscall filter. Prosody only writes its state and runtime directories.
+      systemd.services.prosody.serviceConfig = {
+        NoNewPrivileges = true;
+        ProtectSystem = "strict";
+        CapabilityBoundingSet = [ "CAP_NET_BIND_SERVICE" ];
+        ProtectClock = true;
+        ProtectKernelLogs = true;
+        ProtectProc = "invisible";
+        LockPersonality = true;
+        RemoveIPC = true;
+        RestrictAddressFamilies = [
+          "AF_INET"
+          "AF_INET6"
+          "AF_UNIX"
+          "AF_NETLINK"
+        ];
+        SystemCallArchitectures = "native";
+        SystemCallFilter = [
+          "@system-service"
+          "~@privileged"
+        ];
+        UMask = "0027";
+      };
 
       # -------------------------------------------------------------- Prosody
       services.prosody = {
@@ -305,6 +336,13 @@ in
       # ---------------------------------------------------------------- nginx
       services.nginx.virtualHosts.${host} = {
         root = mkForce webPkg;
+        # Security headers. No location of the Jitsi vhost sets add_header
+        # itself, so these apply to every response.
+        extraConfig = ''
+          add_header Strict-Transport-Security "max-age=31536000" always;
+          add_header X-Content-Type-Options "nosniff" always;
+          add_header Referrer-Policy "same-origin" always;
+        '';
         locations = {
           "= /oidc/redirect" = adapterProxy;
           "= /oidc/tokenize" = adapterProxy;
