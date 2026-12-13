@@ -1,10 +1,20 @@
 {
   description = "Jitsi Meet for ABC-Zug: Keycloak login, guests may only join existing rooms";
 
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    sops-nix = {
+      url = "github:Mic92/sops-nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+  };
 
   outputs =
-    { self, nixpkgs }:
+    {
+      self,
+      nixpkgs,
+      sops-nix,
+    }:
     let
       inherit (nixpkgs) lib;
       systems = [
@@ -39,9 +49,20 @@
         default = jitsi-meet-branded;
       });
 
-      checks = forAllSystems (pkgs: {
+      # The production host. Deploy with
+      #   nixos-rebuild switch --flake .#meet \
+      #     --target-host root@meet.abc-zug.info --build-host root@meet.abc-zug.info
+      nixosConfigurations.meet = nixpkgs.lib.nixosSystem {
+        modules = [
+          ./hosts/meet/configuration.nix
+          self.nixosModules.default
+          sops-nix.nixosModules.sops
+        ];
+      };
+
+      checks = lib.recursiveUpdate (forAllSystems (pkgs: {
         vm = pkgs.testers.runNixOSTest (import ./tests/vm.nix { inherit self; });
-      });
+      })) { x86_64-linux.meet-toplevel = self.nixosConfigurations.meet.config.system.build.toplevel; };
 
       formatter = forAllSystems (pkgs: pkgs.nixfmt-tree);
     };

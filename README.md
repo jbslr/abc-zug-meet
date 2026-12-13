@@ -108,6 +108,62 @@ nixpkgs marks Jitsi Meet as insecure because the web app bundles **libolm**, whi
 
 Because of the insecure flag, cache.nixos.org has no binary for `jitsi-meet`. The **first deployment builds the web app from source**, an npm build that takes several minutes and needs a few GB of RAM. Later deployments reuse it until nixpkgs updates Jitsi.
 
+## Deploying the meet host
+
+The flake also contains the production machine, `nixosConfigurations.meet`: the Jitsi server at `meet.abc-zug.info`.
+
+| File | Contents |
+|---|---|
+| `hosts/meet/configuration.nix` | the host's own config (GRUB, NetworkManager, SSH, ...), from `nixos-generate-config` |
+| `hosts/meet/hardware-configuration.nix` | generated, unchanged |
+| `hosts/meet/jitsi.nix` | this module, Let's Encrypt, Keycloak `https://kc.abc-zug.info/realms/abc-zug`, secrets |
+| `secrets/meet.yaml` | sops-encrypted secrets: `jwt_secret`, `turn_secret`, `keycloak_client_secret` |
+| `.sops.yaml` | who can decrypt them |
+
+### 1. Host key for the secrets
+
+At activation, sops-nix decrypts `secrets/meet.yaml` with the host's SSH host key (`/etc/ssh/ssh_host_ed25519_key`). The file is encrypted for that key and for the admin SSH key (`~/.ssh/id_ed25519`). If the host is reinstalled, its host key changes. Then update the `&meet` entry in `.sops.yaml` and re-encrypt:
+
+```sh
+ssh-keyscan -t ed25519 meet.abc-zug.info | nix run nixpkgs#ssh-to-age   # -> new age1... for "&meet"
+SOPS_AGE_SSH_PRIVATE_KEY_FILE=~/.ssh/id_ed25519 nix run nixpkgs#sops -- updatekeys secrets/meet.yaml
+```
+
+### 2. Keycloak client secret (once)
+
+Keycloak generates the client secret:
+
+1. In realm `abc-zug`, create the OpenID Connect client `jitsi` as described under [Keycloak client](#keycloak-client): client authentication on, standard flow only, redirect URI `https://meet.abc-zug.info/static/oidc-adapter.html*`.
+2. Copy the secret from **Clients → jitsi → Credentials**.
+3. Put it into the secrets file in place of the placeholder `CHANGEME`:
+
+   ```sh
+   SOPS_AGE_SSH_PRIVATE_KEY_FILE=~/.ssh/id_ed25519 nix run nixpkgs#sops -- secrets/meet.yaml
+   ```
+
+Until then, everything runs except member login.
+
+`jwt_secret` and `turn_secret` were generated randomly. To keep the old TURN secret from the Ansible vault, put it in `turn_secret` the same way.
+
+### 3. Deploy
+
+Commit the changes first: a git flake only sees tracked files. Then build on the host itself, because macOS cannot build x86_64-linux:
+
+```sh
+nixos-rebuild switch --flake .#meet \
+  --target-host root@meet.abc-zug.info --build-host root@meet.abc-zug.info
+```
+
+(Without `nixos-rebuild` on the Mac: `nix run nixpkgs#nixos-rebuild -- switch ...`.) The first build compiles Jitsi Meet from source and takes a while.
+
+Before the first deploy, make sure:
+- DNS for `meet.abc-zug.info` points at the machine, so Let's Encrypt can issue the certificate.
+- The ports from [DNS and network](#dns-and-network) are reachable. Behind NAT, also set `services.jitsi-videobridge.nat.*` and `services.abc-zug-jitsi.turn.allowedPeerIps`.
+
+Afterwards, check:
+- `systemctl status prosody jicofo jitsi-videobridge2 coturn jitsi-keycloak-adapter`
+- Open a room as a member and as a guest. A guest alone sees "Waiting for the host"; once a member is in, the guest gets in.
+
 ## Options
 
 All options are under `services.abc-zug-jitsi`:

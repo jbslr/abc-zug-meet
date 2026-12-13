@@ -1,0 +1,15 @@
+# Recipients for sops-encrypted secrets. See README.md, "Deploying the meet host".
+keys:
+  # Admin: the SSH public key ~/.ssh/id_ed25519.pub. Edit with
+  #   SOPS_AGE_SSH_PRIVATE_KEY_FILE=~/.ssh/id_ed25519 sops secrets/meet.yaml
+  - &admin "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHqrVx6FM5T6n/U8RSBGZqLl97iiSUmb+ir3bicoXilx"
+  # Host meet.abc-zug.info, from its SSH host key. After a reinstall, update with
+  #   ssh-keyscan -t ed25519 meet.abc-zug.info | ssh-to-age
+  # and run: sops updatekeys secrets/meet.yaml
+  - &meet age17qgkqk3qfvwv9ejpl0ez2lzuysuq3r6ug57hamfwzyedugv7p4qqjqundu
+creation_rules:
+  - path_regex: ^secrets/meet\.yaml$
+    key_groups:
+      - age:
+          - *admin
+          - *meet
