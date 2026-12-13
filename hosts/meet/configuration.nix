@@ -10,6 +10,7 @@
       ./hardware-configuration.nix
       ./jitsi.nix
       ./network.nix
+      ./auto-upgrade.nix
     ];
 
   # Use the GRUB 2 boot loader.

@@ -53,6 +53,7 @@
       #   nixos-rebuild switch --flake .#meet \
       #     --target-host root@meet.abc-zug.info --build-host root@meet.abc-zug.info
       nixosConfigurations.meet = nixpkgs.lib.nixosSystem {
+        specialArgs = { inherit self; }; # for the auto-upgrade source
         modules = [
           ./hosts/meet/configuration.nix
           self.nixosModules.default

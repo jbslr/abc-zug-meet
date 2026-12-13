@@ -104,7 +104,7 @@ The adapter reads `name`, `preferred_username`, and `email` from the userinfo en
 
 ### Insecure package / first build
 
-nixpkgs marks Jitsi Meet as insecure because the web app bundles **libolm**, which is used only for the optional end-to-end encryption feature. The host must allow it explicitly (`permittedInsecurePackages`, above). Without that, evaluation stops with a message naming the exact version.
+nixpkgs marks Jitsi Meet as insecure because the web app bundles **libolm**, which is used only for the optional end-to-end encryption feature. The host must allow it explicitly: either `permittedInsecurePackages` with the exact version (above), or by name with `nixpkgs.config.allowInsecurePredicate = pkg: lib.getName pkg == "jitsi-meet";`. Use the by-name form for hosts that update automatically, so a new Jitsi version doesn't stop the update. Without either, evaluation stops with a message naming the exact version.
 
 Because of the insecure flag, cache.nixos.org has no binary for `jitsi-meet`. The **first deployment builds the web app from source**, an npm build that takes several minutes and needs a few GB of RAM. Later deployments reuse it until nixpkgs updates Jitsi.
 
@@ -164,6 +164,25 @@ Afterwards, check:
 - `systemctl status prosody jicofo jitsi-videobridge2 coturn jitsi-keycloak-adapter`
 - Open a room as a member and as a guest. A guest alone sees "Waiting for the host"; once a member is in, the guest gets in.
 
+### Automatic updates
+
+`hosts/meet/auto-upgrade.nix` sets up NixOS' `system.autoUpgrade`:
+
+- **Schedule:** every night at 03:30 (plus a random delay of up to 30 min).
+- **What it does:** the server rebuilds itself from the copy of this flake that the last deploy put on it, with `nixpkgs` and `sops-nix` moved to their latest revisions. It needs no git remote. A new Jitsi version is compiled on the server, which can take a while.
+- **Reboots:** only if the kernel, initrd or kernel modules changed, and only between 03:00 and 06:00. A meeting running at that time is cut off. If a build finishes after 06:00, the reboot waits for the next night.
+- **Clean-up:** after each successful update, and weekly, garbage collection removes system generations older than 14 days, and the Nix store is optimised.
+
+**Important:** the updated lock file stays on the server. Before every manual deploy, run `nix flake update` locally and commit `flake.lock`. Otherwise the deploy rolls the server back to the older nixpkgs pinned in the repo.
+
+Your own changes (to the module, host config or secrets) only reach the server through a manual deploy. After that, the nightly update starts from the new copy.
+
+Check the updates with:
+- `systemctl list-timers nixos-upgrade`
+- `journalctl -u nixos-upgrade -b`
+
+To run one now: `systemctl start nixos-upgrade`.
+
 ## Options
 
 All options are under `services.abc-zug-jitsi`:
@@ -218,5 +237,5 @@ The full login → room → guest-joins flow has to be checked by hand against t
 
 ### Updating
 
-- **Jitsi, Prosody, coturn:** `nix flake update` (follows nixos-unstable). Then update the version in the host's `permittedInsecurePackages` if Jitsi changed.
+- **Jitsi, Prosody, coturn:** `nix flake update` (follows nixos-unstable). If the host allows Jitsi with a versioned `permittedInsecurePackages`, update that version too. (`meet` allows it by name, see below.)
 - **Keycloak adapter:** bump `version` and `hash` in `pkgs/jitsi-keycloak-adapter.nix`. Its `jsr:` dependencies are pinned file by file there (see the comment at the top). The build fails loudly if upstream changed its imports.

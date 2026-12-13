@@ -1,15 +1,15 @@
 # Jitsi Meet on meet.abc-zug.info: the abc-zug-jitsi module, Let's Encrypt and
 # the sops-nix secrets it reads.
-{ config, ... }:
+{ config, lib, ... }:
 
 let
   secrets = config.sops.secrets;
 in
 {
   # jitsi-meet is flagged insecure in nixpkgs because it bundles libolm, which
-  # only its optional end-to-end encryption uses. Bump this together with
-  # flake.lock; nixpkgs names the exact version in its error message.
-  nixpkgs.config.permittedInsecurePackages = [ "jitsi-meet-1.0.9365" ];
+  # only its optional end-to-end encryption uses. Allowed by name, not by
+  # version, so the nightly auto-upgrade keeps working when Jitsi is updated.
+  nixpkgs.config.allowInsecurePredicate = pkg: lib.getName pkg == "jitsi-meet";
 
   security.acme = {
     acceptTerms = true;
